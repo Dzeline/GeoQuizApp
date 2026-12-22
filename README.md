@@ -2,6 +2,36 @@ SMS Based Boda-Ride Service Application
 
 SMS Based Boda-Ride Service Application is an Android app that enables motorcycle taxi (boda-boda) ride-hailing through SMS messages. It is designed for regions with limited or no internet access, allowing riders and passengers to coordinate rides using basic phone features. The app supports two user roles (Rider and Client) with tailored interfaces for each. By leveraging SMS for communication and approximate location services from cell towers, this application makes ride-hailing accessible even without GPS or mobile data.
 
+## Version 3.0: new Jetpack Compose UI
+
+The whole interface was rebuilt in Jetpack Compose (one activity, Navigation Compose, Material 3):
+
+- **Passengers**: bottom tabs Riders · Chats · Map · History. Tap a rider to open the chat; *Request ride* and *Share location* sit right above the message box.
+- **Riders**: tabs Requests · Chats · Map · History, an Available/Busy switch, ride request cards with Reply / View on map, quick replies and a pinned request summary in each chat.
+- Search and an Available filter on Riders, unread badges on Chats, an SMS preview and "Also send my location" on the ride request form.
+- The role you pick is remembered; switch it from the ⋮ menu.
+- Database version 3 records who sent each location and which provider measured it (migration included, no data lost).
+
+## Version 2.0 (December 2026)
+
+The app was rewritten in Kotlin and brought up to current Android standards:
+
+- **Kotlin + coroutines/Flow** instead of Java, executors and LiveData; Room DAOs are `suspend` / `Flow`.
+- **KSP** instead of kapt for Room and Hilt; Kotlin 2.2, AGP 8.13, Gradle 8.14, compile/target SDK 36.
+- **Real SMS**: chat messages, ride requests ("Ring Ride") and locations are actually sent with `SmsManager` (long messages are split automatically). Incoming multi-part SMS are joined back together.
+- **Real locations**: "Share Location" sends the phone's freshest last-known fix (GPS, network or passive) in the `LOC|lat,lon|acc:|dbm:|ta:` format, always with dot decimals.
+- **Riders**: added from the ⋮ menu on the passenger screen (the old hard-coded sample riders are gone). The rider dashboard lists real ride requests received by SMS.
+- **Modern Android APIs**: Activity Result permission requests (including RECEIVE_SMS), edge-to-edge layouts, View Binding, `SavedStateHandle`.
+- **Tests**: unit tests for the SMS formats and phone-number matching; an instrumented Room test.
+
+### Building
+
+1. Open the project in Android Studio. Gradle runs on **JDK 21** (set in `gradle/gradle-daemon-jvm.properties`;
+   if sync complains, choose a JDK 17 or 21 under *Settings → Build Tools → Gradle → Gradle JDK*).
+2. Let Android Studio install **Android SDK Platform 36** if asked.
+3. Run the `app` configuration. Unit tests: `gradlew testDebugUnitTest`.
+
+
 Key Features
 
 Role-Based Access: Separate interfaces and functionality for Riders and Users (Passengers). Riders can manage ride requests and availability, while Users can request rides and communicate with riders. Role selection is done at app launch, ensuring each user sees only the features relevant to their role.

@@ -6,77 +6,58 @@
         android:name="android.hardware.telephony"
         android:required="false" />
 
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Offline location: last-known GPS / network fix and cell signal strength -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:remove="true" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <uses-permission android:name="android.permission.SEND_SMS"/>
-    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
-    <uses-permission android:name="android.permission.READ_SMS"/>
-    <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <!-- SMS chat, ride requests and location sharing -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
+    <!-- osmdroid can download map tiles when a connection is available -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
 
     <queries>
-        <!-- Declare intent-based target apps -->
         <intent>
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="smsto" />
         </intent>
-
-        <!-- Allow resolving in-app activities too -->
-       <!-- <package android:name="com.example.GeoQuizApp" />-->
     </queries>
 
-
     <application
+        android:name=".GeoQuizApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@drawable/appicon"
         android:label="@string/app_name"
-        android:name=".GeoQuizApp"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.GeoQuiz"
-        android:requestLegacyExternalStorage="true"
         tools:targetApi="31">
 
-        <activity android:name=".presentation.feature_role.RoleChooserActivity"
-        android:exported="true">
-            <intent-filter>
-                 <action android:name="android.intent.action.MAIN"/>
-                 <category android:name="android.intent.category.LAUNCHER"/>
-             </intent-filter>
-        </activity>
-
+        <!-- Single activity: every screen is Jetpack Compose. -->
         <activity
-            android:name=".presentation.feature_chat.MainFunctionActivity"
-            android:exported="false">
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
-        <activity android:name=".presentation.feature_rider.RiderActivity"
-            android:exported="false"/>
-        <activity android:name=".presentation.feature_request.RequestRideActivity"
-            android:exported="false"/>
-        <activity android:name=".presentation.feature_chat.chatDetailActivity"
-            android:exported="false"/>
 
-        <activity android:name=".presentation.feature_location_history.LocationHistoryActivity"
-            android:exported="false"/>
-        <activity android:name=".presentation.feature_map.MapViewerActivity"
-            android:exported="false"/>
-
-
-        <receiver android:name=".receivers.SmsReceiver"
+        <receiver
+            android:name=".receivers.SmsReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_SMS">
             <intent-filter android:priority="999">
-                <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
-
-
 
     </application>
 

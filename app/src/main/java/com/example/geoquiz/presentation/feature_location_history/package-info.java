@@ -1,1 +1,0 @@
-package com.example.geoquiz.presentation.feature_location_history;

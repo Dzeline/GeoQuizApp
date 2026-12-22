@@ -1,30 +1,25 @@
-//build.gradle.kts(Module :app)
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.kapt")
-    //id("dagger.hilt.android.plugin")
-    id("com.google.dagger.hilt.android")
-
-
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
-
 
 android {
     namespace = "com.example.geoquiz"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.geoquiz"
         minSdk = 24
-
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
     }
 
     buildTypes {
@@ -36,63 +31,65 @@ android {
             )
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+
     buildFeatures {
-        viewBinding = true
+        compose = true
     }
-    //buildToolsVersion = "35.0.0"
-    //dependenciesInfo {
-    //    includeInApk = true
-    //}
-
-
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+ksp {
+    // Room writes a JSON copy of the database schema here so future migrations can be checked.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
 
 dependencies {
-    // Hilt
-    implementation(libs.hilt.android)
-    implementation(libs.play.services.location)
-    kapt(libs.hilt.compiler)
+    // Core
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.material)
+    implementation(libs.kotlinx.coroutines.android)
 
-    implementation(libs.play.services.location)
-    implementation(libs.androidx.media3.common)
+    // Jetpack Compose UI
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
+    // Lifecycle / ViewModel
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     // Room
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
-    kapt(libs.androidx.room.compiler)
+    ksp(libs.androidx.room.compiler)
 
-    // Lifecycle / ViewModel
-    implementation(libs.androidx.lifecycle.viewmodel.ktx)
-    implementation(libs.androidx.lifecycle.livedata.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    // Hilt
+    implementation(libs.hilt.android)
+    implementation(libs.androidx.hilt.navigation.compose)
+    ksp(libs.hilt.compiler)
 
-    // --- Core + UI ---
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
-    implementation(libs.androidx.constraintlayout)
+    // Offline maps
+    implementation(libs.osmdroid.android)
 
-
-
-    // --- Testing ---
+    // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    //CustomLocationMap
-    implementation(libs.osmdroid.android)
-    //implementation (libs.osmdroid.android)
-
-
-}
-kapt {
-    correctErrorTypes = true
 }

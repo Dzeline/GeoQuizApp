@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Old inspection / logcat exports (kept locally)
+/reports
+# Kotlin compiler caches
+.kotlin

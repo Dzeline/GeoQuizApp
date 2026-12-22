@@ -1,45 +1,135 @@
 <resources>
     <string name="app_name">GeoQuiz</string>
-    <string name ="app_name2">ActiveChats</string>
-    <string name="_12_30">12:30</string>
-    <string name="time_placeholder">12:30</string>
-    <string name="battery_placeholder">100%</string>
-    <string name="No_Sim_placeholder">NoSim</string>
-    <string name="active_chats_title">Active Chats</string>
-    <string name="chat_with_rider">Chat With Rider</string>
-    <string name="example_message_rider">Rider will arrive in 5 minutes.</string>
-    <string name="example_message_user">You: Got it, thanks!</string>
-    <string name="type_message_hint">Type a message</string>
-    <string name="share_location">Share Location</string>
-    <string name="request_ride">Request Ride</string>
-    <string name="send">Send</string>
-    <string name="type_a_message">Type a message</string>
-    <string name="profile_image_desc">Profile Pic image icon</string>
-    <string name="rider_101">Rider 101</string>
-    <string name="hello_can_we_meet">Hello, can we meet?</string>
-    <string name="status_sticker_desc">"Describes status of driver if ready , available or busy "</string>
-    <string name="request_a_ride">Request a Ride</string>
-    <string name="pickup_location">Pickup Location</string>
-    <string name="destination">Destination</string>
-    <string name="ring_ride">Ring Ride</string>
-    <string name="incoming_ride_requests">Incoming Ride Requests</string>
-    <string name="ring_location">Ring Location</string>
-    <string name="i_m_a_rider">I\'m a Rider</string>
-    <string name="i_m_a_requester">I\'m a Requester</string>
-    <string name="map_placeholder">Map Placeholder</string>
-    <string name="riderName">Rider 101</string>
-    <string name="riderStatus">Available</string>
-    <string name="update_status">Update Status</string>
-    <string name="view_requests">View Requests</string>
-    <string name="backtoChat">Back to Chat</string>
-    <string name="open_map">Open Map</string>
-    <string name="chat_with">"Chat with "</string>
-    <string name="chat">Chat</string>
-    <string name="history">History</string>
-    <string name="i_am_a_use">I am a User</string>
-    <string name="i_am_a_rider">I am a Rider</string>
-    <string name="choose_your_role">Choose Your Role</string>
-    <string name="accuracy_na">Accuracy: N/A</string>
-    <string name="accuracy_default_text">Accurate to 50.0Meters</string>
+    <string name="brand_name">GeoQuiz Boda</string>
 
+    <!-- Role chooser -->
+    <string name="role_headline">Boda rides by SMS.\nNo data needed.</string>
+    <string name="role_intro">Chat with riders, request a pickup and share where you are, all over plain text messages.</string>
+    <string name="role_question">How will you use the app?</string>
+    <string name="role_passenger_title">I need a ride</string>
+    <string name="role_passenger_body">Find a rider, chat and send your pickup point</string>
+    <string name="role_rider_title">I\'m a rider</string>
+    <string name="role_rider_body">See ride requests and reply to passengers</string>
+    <string name="role_footer">Messages are sent as normal SMS and may cost airtime. You can switch roles later from the ⋮ menu.</string>
+
+    <!-- Tabs -->
+    <string name="tab_riders">Riders</string>
+    <string name="tab_requests">Requests</string>
+    <string name="tab_requests_title">Ride requests</string>
+    <string name="tab_chats">Chats</string>
+    <string name="tab_map">Map</string>
+    <string name="tab_history">History</string>
+
+    <!-- Common -->
+    <string name="more_options">More options</string>
+    <string name="switch_role">Switch role</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="add">Add</string>
+    <string name="status_available">Available</string>
+    <string name="status_busy">Busy</string>
+    <string name="no_messages_yet">No messages yet</string>
+    <string name="my_location">My location</string>
+    <string name="their_location">Shared location</string>
+    <string name="from_name">From %1$s</string>
+    <string name="map">Map</string>
+    <string name="on_map">On map</string>
+    <string name="pickup_label">Pickup:</string>
+    <string name="destination_label">To:</string>
+
+    <!-- Riders tab -->
+    <string name="riders_subtitle">Tap a rider to chat or book</string>
+    <string name="search_riders">Search name or number</string>
+    <string name="filter_all">All · %1$d</string>
+    <string name="filter_available">Available · %1$d</string>
+    <string name="add_rider">Add rider</string>
+    <string name="add_rider_hint">Save a rider you know so you can message and book them.</string>
+    <string name="rider_name_hint">Name</string>
+    <string name="rider_phone_hint">Phone number</string>
+    <string name="rider_added">%1$s added</string>
+    <string name="rider_phone_required">Enter the rider\'s phone number.</string>
+    <string name="no_riders_title">No riders yet</string>
+    <string name="no_riders_body">Tap Add rider and save your rider\'s name and phone number.</string>
+    <string name="no_matches_title">No matching riders</string>
+    <string name="no_matches_body">Try another name or number, or show all riders.</string>
+
+    <!-- Chats tab -->
+    <string name="chats_subtitle">Every SMS conversation, newest first</string>
+    <string name="chats_footer">Numbers you haven\'t saved as riders appear here too, so you never miss a reply.</string>
+    <string name="no_chats_title">No conversations yet</string>
+    <string name="no_chats_body">Messages you send or receive in the app show up here.</string>
+
+    <!-- Chat -->
+    <string name="chat_subtitle_available">Available · %1$s</string>
+    <string name="chat_subtitle_busy">Busy · %1$s</string>
+    <string name="chat_subtitle_passenger">Passenger · %1$s</string>
+    <string name="chat_subtitle_passenger_unsaved">Passenger · not saved</string>
+    <string name="request_ride">Request ride</string>
+    <string name="share_location">Share location</string>
+    <string name="share_my_location">Share my location</string>
+    <string name="message_hint">Message %1$s</string>
+    <string name="reply_hint">Reply by SMS</string>
+    <string name="send_sms">Send SMS</string>
+    <string name="time_sent">%1$s · Sent</string>
+    <string name="ride_request_label">Ride request</string>
+    <string name="pinned_requested">Requested %1$s</string>
+    <string name="pinned_requested_with_location">Requested %1$s · location attached</string>
+    <string name="quick_on_my_way">On my way</string>
+    <string name="quick_arrived">I\'ve arrived</string>
+    <string name="quick_cant_make_it">Can\'t make it</string>
+
+    <!-- Request a ride -->
+    <string name="request_a_ride">Request a ride</string>
+    <string name="sending_to">Sending to</string>
+    <string name="pickup_point_required">Pickup point *</string>
+    <string name="destination_optional">Destination (optional)</string>
+    <string name="also_send_location">Also send my location</string>
+    <string name="sms_preview_label">SMS that will be sent</string>
+    <string name="location_follows_note">Your location follows in a second SMS.</string>
+    <string name="send_ride_request">Send ride request</string>
+    <string name="sending">Sending…</string>
+    <string name="sms_cost_note">%1$d SMS · standard rates apply</string>
+
+    <!-- Rider: requests -->
+    <string name="available_for_rides">Available for rides</string>
+    <string name="available_hint">You\'re shown as available</string>
+    <string name="busy_hint">Turn on to start taking rides again</string>
+    <string name="requests_count">New · %1$d</string>
+    <string name="location_sent">Location sent</string>
+    <string name="reply">Reply</string>
+    <string name="view_on_map">View on map</string>
+    <string name="no_requests_title">No ride requests yet</string>
+    <string name="no_requests_body">When a passenger books you by SMS, the request appears here.</string>
+
+    <!-- Map -->
+    <string name="map_view">Map</string>
+    <string name="grid_view">Grid</string>
+    <string name="center_on_me">Centre on my location</string>
+    <string name="you_are_here">You are here</string>
+    <string name="stat_source">Source</string>
+    <string name="stat_signal">Signal</string>
+    <string name="stat_updated">Updated</string>
+    <string name="send_location_to">Send to %1$s</string>
+    <string name="share_needs_chat">Start a chat with a rider to share your location from here.</string>
+    <string name="waiting_for_fix">Waiting for a location fix</string>
+    <string name="waiting_for_fix_body">Turn on location. While this screen is open, your position is saved every 30 seconds.</string>
+    <string name="location_off_body">Allow location so the app can find you without mobile data.</string>
+    <string name="allow_location">Allow location</string>
+
+    <!-- History -->
+    <string name="history_subtitle">Locations you recorded or received</string>
+    <string name="no_history_title">No locations yet</string>
+    <string name="no_history_body">Open the Map tab or share your location, and the places appear here.</string>
+
+    <!-- Feedback -->
+    <string name="enter_message">Please enter a message.</string>
+    <string name="sms_send_failed">Couldn\'t send the SMS. Check the SIM card and the phone number.</string>
+    <string name="getting_location">Getting your location…</string>
+    <string name="location_shared">Location sent to %1$s</string>
+    <string name="location_unavailable">Location unavailable. Turn on location and try again.</string>
+    <string name="pickup_required">Enter a pickup location.</string>
+    <string name="ride_request_sent">Ride request sent to %1$s</string>
+    <string name="ride_request_sent_no_location">Ride request sent to %1$s, but your location wasn\'t available.</string>
+    <string name="permission_sms_needed">SMS permission is needed to send and receive ride messages.</string>
+    <string name="permission_location_needed">Location permission is needed to find and share your location.</string>
 </resources>
