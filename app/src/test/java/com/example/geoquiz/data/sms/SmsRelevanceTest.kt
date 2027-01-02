@@ -4,6 +4,8 @@ import com.example.geoquiz.data.local.database.MessageEntity
 import com.example.geoquiz.data.local.database.RiderEntity
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatus
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.SharedLocation
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,6 +34,7 @@ class SmsRelevanceTest {
         assertTrue(SmsRelevance.shouldSave("+254733000210", RideRequestSms.encode("Main gate", ""), known))
         val location = LocationSmsCodec.encode(SharedLocation(-1.28, 36.81, 20f, -80, 2))
         assertTrue(SmsRelevance.shouldSave("+254733000210", location, known))
+        assertTrue(SmsRelevance.shouldSave("+254733000210", RideStatusSms.encode(RideStatus.ACCEPTED), known))
     }
 
     @Test

@@ -4,11 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.geoquiz.R
-import com.example.geoquiz.data.sms.ShareLocationResult
 import com.example.geoquiz.data.sms.SmsMessenger
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.domain.repository.RiderRepository
+import com.example.geoquiz.location.OfflineLocationHelper
 import com.example.geoquiz.ui.common.UiEvent
 import com.example.geoquiz.ui.common.displayName
+import com.example.geoquiz.ui.picker.PickTarget
 import com.example.geoquiz.util.RideRequestSms
 import com.example.geoquiz.util.samePhoneNumber
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,19 +32,30 @@ data class RequestRideUiState(
     val isAvailable: Boolean = true,
     val pickup: String = "",
     val destination: String = "",
-    val includeLocation: Boolean = true,
+    /** Exact pickup spot, from "Use my location" or the map picker. Sent as coordinates. */
+    val pickupPoint: LatLng? = null,
+    val destinationPoint: LatLng? = null,
+    val isLocating: Boolean = false,
     val isSending: Boolean = false,
 ) {
+    /** Text label for the pickup: what was typed, or a stand-in when only a point was chosen. */
+    val pickupLabel: String get() = pickup.trim().ifEmpty { if (pickupPoint != null) PINNED_LABEL else "" }
+
     /** The exact SMS text the rider will receive. */
-    val smsPreview: String get() = RideRequestSms.encode(pickup.ifBlank { "…" }, destination)
+    val smsPreview: String
+        get() = RideRequestSms.encode(pickupLabel.ifBlank { "…" }, destination, pickupPoint, destinationPoint)
 
     /** Rough SMS count, so people know what it will cost. */
     val smsCount: Int
         get() {
             val length = smsPreview.length
-            val requestParts = if (length <= 160) 1 else (length + 152) / 153
-            return requestParts + if (includeLocation) 1 else 0
+            return if (length <= 160) 1 else (length + 152) / 153
         }
+
+    companion object {
+        /** Used as the pickup text when the passenger only dropped a pin. */
+        const val PINNED_LABEL = "Pinned on map"
+    }
 }
 
 @HiltViewModel
@@ -50,6 +63,7 @@ class RequestRideViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     riderRepository: RiderRepository,
     private val smsMessenger: SmsMessenger,
+    private val locationHelper: OfflineLocationHelper,
 ) : ViewModel() {
 
     private val phone: String = savedStateHandle.get<String>(ARG_PHONE).orEmpty()
@@ -70,11 +84,43 @@ class RequestRideViewModel @Inject constructor(
 
     fun setPickup(value: String) = form.update { it.copy(pickup = value) }
     fun setDestination(value: String) = form.update { it.copy(destination = value) }
-    fun setIncludeLocation(value: Boolean) = form.update { it.copy(includeLocation = value) }
+
+    /** Sets the pickup point to where this phone is now (needs location permission). */
+    fun useMyLocation() {
+        if (form.value.isLocating) return
+        viewModelScope.launch {
+            form.update { it.copy(isLocating = true) }
+            try {
+                val location = locationHelper.fetchOfflineLocation()
+                if (location.success) {
+                    form.update { it.copy(pickupPoint = LatLng(location.latitude, location.longitude)) }
+                } else {
+                    _events.send(UiEvent.ShowMessage(R.string.location_unavailable))
+                }
+            } finally {
+                form.update { it.copy(isLocating = false) }
+            }
+        }
+    }
+
+    /** A point chosen on the map picker. */
+    fun setPoint(target: PickTarget, point: LatLng) = form.update {
+        when (target) {
+            PickTarget.PICKUP -> it.copy(pickupPoint = point)
+            PickTarget.DROPOFF -> it.copy(destinationPoint = point)
+        }
+    }
+
+    fun clearPoint(target: PickTarget) = form.update {
+        when (target) {
+            PickTarget.PICKUP -> it.copy(pickupPoint = null)
+            PickTarget.DROPOFF -> it.copy(destinationPoint = null)
+        }
+    }
 
     fun send() {
         val state = uiState.value
-        if (state.pickup.isBlank()) {
+        if (state.pickupLabel.isBlank()) {
             _events.trySend(UiEvent.ShowMessage(R.string.pickup_required))
             return
         }
@@ -83,17 +129,18 @@ class RequestRideViewModel @Inject constructor(
         viewModelScope.launch {
             form.update { it.copy(isSending = true) }
             try {
-                if (!smsMessenger.sendRideRequest(phone, state.pickup, state.destination)) {
+                val sent = smsMessenger.sendRideRequest(
+                    phone = phone,
+                    pickup = state.pickupLabel,
+                    destination = state.destination,
+                    pickupPoint = state.pickupPoint,
+                    destinationPoint = state.destinationPoint,
+                )
+                if (!sent) {
                     _events.send(UiEvent.ShowMessage(R.string.sms_send_failed))
                     return@launch
                 }
-                if (state.includeLocation &&
-                    smsMessenger.shareLocation(phone) == ShareLocationResult.LocationUnavailable
-                ) {
-                    _events.send(UiEvent.ShowMessage(R.string.ride_request_sent_no_location, listOf(state.name)))
-                } else {
-                    _events.send(UiEvent.ShowMessage(R.string.ride_request_sent, listOf(state.name)))
-                }
+                _events.send(UiEvent.ShowMessage(R.string.ride_request_sent, listOf(state.name)))
                 _events.send(UiEvent.Done)
             } finally {
                 form.update { it.copy(isSending = false) }

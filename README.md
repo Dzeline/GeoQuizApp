@@ -2,13 +2,21 @@ SMS Based Boda-Ride Service Application
 
 SMS Based Boda-Ride Service Application is an Android app that enables motorcycle taxi (boda-boda) ride-hailing through SMS messages. It is designed for regions with limited or no internet access, allowing riders and passengers to coordinate rides using basic phone features. The app supports two user roles (Rider and Client) with tailored interfaces for each. By leveraging SMS for communication and approximate location services from cell towers, this application makes ride-hailing accessible even without GPS or mobile data.
 
+## Version 3.1: maps and ride navigation
+
+- **Passengers** can attach an exact pickup and drop-off point to a request (*Use my location* or *Pick on map*). The points travel inside the same SMS as `P: lat,lon` / `D: lat,lon` lines, so older app versions still read the request.
+- **Riders** get an *Accept request* button. Accepting sends `RIDE ACCEPTED` to the passenger and opens a ride session: a full-screen map with the route to the pickup, then (after *I've arrived at pickup*) to the drop-off, and *Complete ride* at the end. Each step sends a short status SMS the passenger's chat shows as a card.
+- **Navigate** hands the current target to OsmAnd, Organic Maps or Google Maps for spoken turn-by-turn directions.
+- Maps now use online OpenStreetMap tiles, cached on the phone so places you've seen still show without data. Road routes come from the public OSRM server; with no data connection the app shows a dashed straight line, distance, compass direction and a rough time instead.
+- Tile and routing requests identify the app in their User-Agent and the map shows "© OpenStreetMap contributors", as the OpenStreetMap and OSRM usage policies require. The app does not bulk-download tiles for offline use, which the OpenStreetMap tile policy forbids; a self-hosted tile or routing server is the way to go for heavier use.
+
 ## Version 3.0: new Jetpack Compose UI
 
 The whole interface was rebuilt in Jetpack Compose (one activity, Navigation Compose, Material 3):
 
 - **Passengers**: bottom tabs Riders · Chats · Map · History. Tap a rider to open the chat; *Request ride* and *Share location* sit right above the message box.
 - **Riders**: tabs Requests · Chats · Map · History, an Available/Busy switch, ride request cards with Reply / View on map, quick replies and a pinned request summary in each chat.
-- Search and an Available filter on Riders, unread badges on Chats, an SMS preview and "Also send my location" on the ride request form.
+- Search and an Available filter on Riders, unread badges on Chats and an SMS preview on the ride request form.
 - The role you pick is remembered; switch it from the ⋮ menu.
 - Database version 3 records who sent each location and which provider measured it (migration included, no data lost).
 

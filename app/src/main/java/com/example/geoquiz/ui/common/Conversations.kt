@@ -5,8 +5,10 @@ import com.example.geoquiz.data.local.database.RiderEntity
 import com.example.geoquiz.data.local.database.contact
 import com.example.geoquiz.data.local.database.isOutgoing
 import com.example.geoquiz.data.sms.SmsRelevance
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.phoneKey
 import com.example.geoquiz.util.samePhoneNumber
 
@@ -31,8 +33,11 @@ data class RideRequest(
     val pickup: String,
     val destination: String,
     val timestamp: Long,
-    /** True when the passenger also sent their location around the same time. */
+    /** True when the passenger pinned the pickup or sent their location around the same time. */
     val hasLocation: Boolean,
+    /** Exact pickup point, from the request itself or a location sent with it. */
+    val pickupPoint: LatLng? = null,
+    val destinationPoint: LatLng? = null,
 )
 
 /** Saved riders, with their latest message and unread count; for the passenger's Riders tab. */
@@ -112,11 +117,15 @@ fun buildRideRequests(messages: List<MessageEntity>, riders: List<RiderEntity> =
         .sortedByDescending { it.timestamp }
         .map { message ->
             val details = RideRequestSms.parse(message.message)
-            val hasLocation = incoming.any { other ->
-                samePhoneNumber(other.sender, message.sender) &&
-                    LocationSmsCodec.isDescription(other.message) &&
-                    kotlin.math.abs(other.timestamp - message.timestamp) <= LOCATION_WINDOW_MS
-            }
+            val sentLocation = incoming
+                .filter { other ->
+                    samePhoneNumber(other.sender, message.sender) &&
+                        LocationSmsCodec.isDescription(other.message) &&
+                        kotlin.math.abs(other.timestamp - message.timestamp) <= LOCATION_WINDOW_MS
+                }
+                .minByOrNull { kotlin.math.abs(it.timestamp - message.timestamp) }
+                ?.let { LocationSmsCodec.descriptionPoint(it.message) }
+            val pickupPoint = details?.pickupPoint ?: sentLocation
             RideRequest(
                 id = message.id,
                 phone = message.sender,
@@ -125,14 +134,18 @@ fun buildRideRequests(messages: List<MessageEntity>, riders: List<RiderEntity> =
                 pickup = details?.pickup.orEmpty(),
                 destination = details?.destination.orEmpty(),
                 timestamp = message.timestamp,
-                hasLocation = hasLocation,
+                hasLocation = pickupPoint != null,
+                pickupPoint = pickupPoint,
+                destinationPoint = details?.destinationPoint,
             )
         }
 }
 
 /** One-line preview of a message for lists. */
 fun MessageEntity.preview(): String {
+    val status = RideStatusSms.parse(message)
     val body = when {
+        status != null -> status.label
         RideRequestSms.isRideRequest(message) -> "Ride request · " + RideRequestSms.summary(message)
         LocationSmsCodec.isDescription(message) -> "Location: " + LocationSmsCodec.descriptionDetails(message)
         else -> message

@@ -1,6 +1,5 @@
 package com.example.geoquiz.ui.request
 
-import android.Manifest
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
 import com.example.geoquiz.R
+import com.example.geoquiz.domain.model.LatLng
+import com.example.geoquiz.ui.picker.PickTarget
 import com.example.geoquiz.ui.common.CollectEvents
 import com.example.geoquiz.ui.common.UiEvent
 import com.example.geoquiz.ui.common.rememberPermissionGate
@@ -53,12 +56,12 @@ import com.example.geoquiz.ui.components.AvailabilityPill
 import com.example.geoquiz.ui.components.Avatar
 import com.example.geoquiz.util.AppPermissions
 import com.example.geoquiz.util.hasLocationPermission
-import com.example.geoquiz.util.hasPermission
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RequestRideScreen(
     onClose: () -> Unit,
+    onPickOnMap: (PickTarget, LatLng?) -> Unit,
     viewModel: RequestRideViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -67,15 +70,14 @@ fun RequestRideScreen(
     CollectEvents(viewModel.events) { event -> if (event == UiEvent.Done) onClose() }
 
     val send: () -> Unit = {
-        if (state.includeLocation) {
-            permissions.run(
-                permissions = AppPermissions.SEND_SMS + AppPermissions.LOCATION,
-                deniedMessage = R.string.permission_location_needed,
-                isSatisfied = { context.hasPermission(Manifest.permission.SEND_SMS) && context.hasLocationPermission() },
-            ) { viewModel.send() }
-        } else {
-            permissions.run(AppPermissions.SEND_SMS, R.string.permission_sms_needed) { viewModel.send() }
-        }
+        permissions.run(AppPermissions.SEND_SMS, R.string.permission_sms_needed) { viewModel.send() }
+    }
+    val useMyLocation: () -> Unit = {
+        permissions.run(
+            permissions = AppPermissions.LOCATION,
+            deniedMessage = R.string.permission_location_needed,
+            isSatisfied = { context.hasLocationPermission() },
+        ) { viewModel.useMyLocation() }
     }
 
     Scaffold(
@@ -167,11 +169,12 @@ fun RequestRideScreen(
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    FilterChip(
-                        selected = state.includeLocation,
-                        onClick = { viewModel.setIncludeLocation(!state.includeLocation) },
-                        label = { Text(stringResource(R.string.also_send_location)) },
-                        leadingIcon = { AppIcon(R.drawable.icn_target, null, tint = MaterialTheme.colorScheme.primary, size = 16.dp) },
+                    PointRow(
+                        point = state.pickupPoint,
+                        isLocating = state.isLocating,
+                        onUseMyLocation = useMyLocation,
+                        onPickOnMap = { onPickOnMap(PickTarget.PICKUP, state.pickupPoint) },
+                        onClear = { viewModel.clearPoint(PickTarget.PICKUP) },
                     )
                     OutlinedTextField(
                         value = state.destination,
@@ -180,6 +183,13 @@ fun RequestRideScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    PointRow(
+                        point = state.destinationPoint,
+                        isLocating = false,
+                        onUseMyLocation = null,
+                        onPickOnMap = { onPickOnMap(PickTarget.DROPOFF, state.destinationPoint ?: state.pickupPoint) },
+                        onClear = { viewModel.clearPoint(PickTarget.DROPOFF) },
                     )
                 }
             }
@@ -196,14 +206,71 @@ fun RequestRideScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(14.dp),
                 )
-                if (state.includeLocation) {
-                    Text(
-                        stringResource(R.string.location_follows_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    stringResource(R.string.exact_point_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+        }
+    }
+}
+
+/** "Use my location" / "Pick on map" buttons, or the chosen point with a clear button. */
+@Composable
+private fun PointRow(
+    point: LatLng?,
+    isLocating: Boolean,
+    onUseMyLocation: (() -> Unit)?,
+    onPickOnMap: () -> Unit,
+    onClear: () -> Unit,
+) {
+    if (point != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(R.drawable.icn_pin, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, size = 18.dp)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp),
+            ) {
+                Text(
+                    stringResource(R.string.exact_point_set),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            TextButton(onClick = onPickOnMap) { Text(stringResource(R.string.change)) }
+            IconButton(onClick = onClear) {
+                AppIcon(R.drawable.icn_close, stringResource(R.string.clear_point), tint = MaterialTheme.colorScheme.onPrimaryContainer, size = 18.dp)
+            }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onUseMyLocation != null) {
+                AssistChip(
+                    onClick = onUseMyLocation,
+                    enabled = !isLocating,
+                    label = { Text(stringResource(if (isLocating) R.string.locating else R.string.use_my_location)) },
+                    leadingIcon = { AppIcon(R.drawable.icn_target, null, tint = MaterialTheme.colorScheme.primary, size = 16.dp) },
+                )
+            }
+            AssistChip(
+                onClick = onPickOnMap,
+                label = { Text(stringResource(R.string.pick_on_map)) },
+                leadingIcon = { AppIcon(R.drawable.icn_pin, null, tint = MaterialTheme.colorScheme.primary, size = 16.dp) },
+            )
         }
     }
 }

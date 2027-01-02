@@ -1,5 +1,6 @@
 package com.example.geoquiz.util
 
+import com.example.geoquiz.domain.model.LatLng
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,5 +81,12 @@ class LocationSmsCodecTest {
     fun isLocationMessage_onlyMatchesThePrefix() {
         assertTrue(LocationSmsCodec.isLocationMessage("LOC|1,2|acc:1|dbm:1|ta:1"))
         assertFalse(LocationSmsCodec.isLocationMessage("I'll send my LOC soon"))
+    }
+
+    @Test
+    fun descriptionPoint_readsTheChatText() {
+        val text = LocationSmsCodec.describe(SharedLocation(-0.16714, 35.96582, 25f, -85, 3))
+        assertEquals(LatLng(-0.16714, 35.96582), LocationSmsCodec.descriptionPoint(text))
+        assertEquals(null, LocationSmsCodec.descriptionPoint("Hello"))
     }
 }

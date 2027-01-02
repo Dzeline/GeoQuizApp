@@ -85,6 +85,8 @@ import com.example.geoquiz.ui.theme.LocalMapColors
 import com.example.geoquiz.util.AppPermissions
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatus
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.hasLocationPermission
 import com.example.geoquiz.util.hasPermission
 
@@ -252,6 +254,7 @@ private fun DayChip(label: String) {
 private fun MessageBubble(message: MessageEntity) {
     val outgoing = message.isOutgoing
     val details = RideRequestSms.parse(message.message)
+    val status = RideStatusSms.parse(message.message)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
@@ -263,7 +266,13 @@ private fun MessageBubble(message: MessageEntity) {
             RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
         }
         when {
-            details != null -> RideRequestCard(details.pickup, details.destination, shape)
+            details != null -> RideRequestCard(
+                pickup = details.pickup,
+                destination = details.destination,
+                hasExactPoint = details.pickupPoint != null,
+                shape = shape,
+            )
+            status != null -> RideStatusCard(status, shape)
             LocationSmsCodec.isDescription(message.message) ->
                 LocationCard(LocationSmsCodec.descriptionDetails(message.message), outgoing, shape)
             outgoing -> Text(
@@ -296,7 +305,7 @@ private fun MessageBubble(message: MessageEntity) {
 }
 
 @Composable
-private fun RideRequestCard(pickup: String, destination: String, shape: RoundedCornerShape) {
+private fun RideRequestCard(pickup: String, destination: String, hasExactPoint: Boolean, shape: RoundedCornerShape) {
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
@@ -326,7 +335,47 @@ private fun RideRequestCard(pickup: String, destination: String, shape: RoundedC
                 if (destination.isNotBlank()) {
                     RouteLine(isPickup = false, label = stringResource(R.string.destination_label), value = destination)
                 }
+                if (hasExactPoint) {
+                    Text(
+                        stringResource(R.string.exact_point_included),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** "Ride accepted", "Rider has arrived"… shown as a small card instead of plain text. */
+@Composable
+private fun RideStatusCard(status: RideStatus, shape: RoundedCornerShape) {
+    val cancelled = status == RideStatus.CANCELLED
+    val container = if (cancelled) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val content = if (cancelled) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    Row(
+        modifier = Modifier
+            .widthIn(max = 290.dp)
+            .clip(shape)
+            .background(container)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppIcon(
+            when (status) {
+                RideStatus.ACCEPTED -> R.drawable.icn_bike
+                RideStatus.ARRIVED -> R.drawable.icn_pin
+                RideStatus.COMPLETED -> R.drawable.icn_check
+                RideStatus.CANCELLED -> R.drawable.icn_close
+            },
+            null,
+            tint = content,
+            size = 18.dp,
+        )
+        Column {
+            Text(status.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = content)
+            Text(status.body, style = MaterialTheme.typography.bodySmall, color = content)
         }
     }
 }

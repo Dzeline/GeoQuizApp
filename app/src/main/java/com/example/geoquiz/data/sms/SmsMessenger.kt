@@ -6,11 +6,14 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.util.Log
 import com.example.geoquiz.data.local.database.MessageEntity
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.domain.repository.MessageRepository
 import com.example.geoquiz.location.LocationData
 import com.example.geoquiz.location.OfflineLocationHelper
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatus
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.hasPermission
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -42,8 +45,17 @@ class SmsMessenger @Inject constructor(
         return true
     }
 
-    suspend fun sendRideRequest(phone: String, pickup: String, destination: String): Boolean =
-        sendChatMessage(phone, RideRequestSms.encode(pickup, destination))
+    suspend fun sendRideRequest(
+        phone: String,
+        pickup: String,
+        destination: String,
+        pickupPoint: LatLng? = null,
+        destinationPoint: LatLng? = null,
+    ): Boolean = sendChatMessage(phone, RideRequestSms.encode(pickup, destination, pickupPoint, destinationPoint))
+
+    /** Tells the passenger how the ride is going (accepted, arrived, completed, cancelled). */
+    suspend fun sendRideStatus(phone: String, status: RideStatus): Boolean =
+        sendChatMessage(phone, RideStatusSms.encode(status))
 
     /** Looks up the current location offline and sends it to [phone] in the LOC| format. */
     suspend fun shareLocation(phone: String): ShareLocationResult {

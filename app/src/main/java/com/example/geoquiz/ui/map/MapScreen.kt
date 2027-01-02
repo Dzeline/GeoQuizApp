@@ -1,7 +1,5 @@
 package com.example.geoquiz.ui.map
 
-import android.content.Context
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,17 +37,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.geoquiz.R
 import com.example.geoquiz.data.local.database.LocationLogEntity
 import com.example.geoquiz.data.local.database.isOwn
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.location.LocationData
 import com.example.geoquiz.ui.common.CollectEvents
 import com.example.geoquiz.ui.common.formatListTime
@@ -62,17 +57,8 @@ import com.example.geoquiz.util.AppPermissions
 import com.example.geoquiz.util.hasLocationPermission
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.osmdroid.config.Configuration
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import java.io.File
 import java.util.Locale
 
-// Nairobi CBD, shown until the first location is logged. Change to your service area.
-private const val SERVICE_AREA_LAT = -1.286389
-private const val SERVICE_AREA_LON = 36.817223
-private const val INITIAL_ZOOM = 15.0
 private const val LOCATION_REFRESH_MS = 30_000L
 
 @Composable
@@ -120,13 +106,35 @@ fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
             ) {
                 LocationGrid(
                     logs = state.logs,
-                    centerLat = focus?.latitude ?: SERVICE_AREA_LAT,
-                    centerLon = focus?.longitude ?: SERVICE_AREA_LON,
+                    centerLat = focus?.latitude ?: DEFAULT_MAP_CENTER.latitude,
+                    centerLon = focus?.longitude ?: DEFAULT_MAP_CENTER.longitude,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         } else {
-            OsmMap(logs = state.logs, focus = focus, recenter = recenter, modifier = Modifier.fillMaxSize())
+            val newestOwnId = state.myLatest?.id
+            OsmMapView(
+                pins = state.logs.map { log ->
+                    MapPin(
+                        point = LatLng(log.latitude, log.longitude),
+                        kind = when {
+                            log.id == newestOwnId -> PinKind.MY_LATEST
+                            log.isOwn -> PinKind.MY_HISTORY
+                            else -> PinKind.RECEIVED
+                        },
+                        title = String.format(
+                            Locale.getDefault(),
+                            "%s\n± %.0f m",
+                            formatListTime(log.timestamp),
+                            log.accuracy,
+                        ),
+                    )
+                },
+                centerOn = focus?.let { LatLng(it.latitude, it.longitude) },
+                centerKey = focus?.id to recenter,
+                initialCenter = focus?.let { LatLng(it.latitude, it.longitude) } ?: DEFAULT_MAP_CENTER,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         Row(
@@ -281,82 +289,6 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
-}
-
-/** osmdroid map in offline mode, with a marker per saved location. */
-@Composable
-private fun OsmMap(logs: List<LocationLogEntity>, focus: LocationLogEntity?, recenter: Int, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val mapView = remember {
-        configureOsmdroid(context)
-        MapView(context).apply {
-            setTileSource(OfflineTileSource())
-            setMultiTouchControls(true)
-            controller.setZoom(INITIAL_ZOOM)
-            controller.setCenter(GeoPoint(SERVICE_AREA_LAT, SERVICE_AREA_LON))
-        }
-    }
-
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, mapView) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            mapView.onDetach()
-        }
-    }
-
-    LaunchedEffect(logs) {
-        mapView.overlays.clear()
-        val newestOwnId = logs.firstOrNull { it.isOwn }?.id
-        logs.forEach { log ->
-            val marker = Marker(mapView)
-            marker.setPosition(GeoPoint(log.latitude, log.longitude))
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            marker.setIcon(
-                ContextCompat.getDrawable(
-                    context,
-                    if (log.id == newestOwnId) R.drawable.ic_current_location else R.drawable.ic_history_location,
-                )
-            )
-            marker.setTitle(
-                String.format(
-                    Locale.getDefault(),
-                    "%s\n± %.0f m",
-                    formatListTime(log.timestamp),
-                    log.accuracy,
-                )
-            )
-            mapView.overlays.add(marker)
-        }
-        mapView.invalidate()
-    }
-
-    LaunchedEffect(focus?.id, recenter) {
-        focus?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude)) }
-    }
-
-    AndroidView(factory = { mapView }, modifier = modifier)
-}
-
-private fun configureOsmdroid(context: Context) {
-    val config = Configuration.getInstance()
-    // App-specific storage: needs no storage permission.
-    val basePath = File(context.getExternalFilesDir(null), "osmdroid")
-    val tileCache = File(basePath, "tiles")
-    if (!tileCache.exists() && !tileCache.mkdirs()) {
-        Log.e("MapScreen", "Could not create osmdroid tile directory: ${tileCache.absolutePath}")
-    }
-    config.setOsmdroidBasePath(basePath)
-    config.setOsmdroidTileCache(tileCache)
-    config.setUserAgentValue(context.packageName)
 }
 
 private const val GRID_SPAN_DEGREES = 0.1

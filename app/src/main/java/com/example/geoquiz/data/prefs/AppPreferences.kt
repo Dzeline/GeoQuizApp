@@ -2,6 +2,9 @@ package com.example.geoquiz.data.prefs
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.geoquiz.domain.model.ActiveRide
+import com.example.geoquiz.domain.model.LatLng
+import com.example.geoquiz.domain.model.RideStage
 import com.example.geoquiz.domain.model.Role
 import com.example.geoquiz.util.phoneKey
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -9,12 +12,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONException
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Small settings kept in SharedPreferences: the chosen role, the rider's availability and,
- * for unread badges, when each conversation was last opened.
+ * Small settings kept in SharedPreferences: the chosen role, the rider's availability,
+ * the rider's accepted ride and, for unread badges, when each conversation was last opened.
  */
 @Singleton
 class AppPreferences @Inject constructor(
@@ -39,6 +44,17 @@ class AppPreferences @Inject constructor(
     private val _lastRead = MutableStateFlow(loadLastRead())
     /** Last-read time per conversation, keyed by [phoneKey]. */
     val lastRead: StateFlow<Map<String, Long>> = _lastRead.asStateFlow()
+
+    private val _activeRide = MutableStateFlow(loadActiveRide())
+    /** The ride this rider accepted and hasn't finished, if any. Survives app restarts. */
+    val activeRide: StateFlow<ActiveRide?> = _activeRide.asStateFlow()
+
+    fun setActiveRide(ride: ActiveRide?) {
+        prefs.edit {
+            if (ride == null) remove(KEY_ACTIVE_RIDE) else putString(KEY_ACTIVE_RIDE, encodeRide(ride))
+        }
+        _activeRide.value = ride
+    }
 
     fun setRole(role: Role) {
         prefs.edit { putString(KEY_ROLE, role.name) }
@@ -74,11 +90,46 @@ class AppPreferences @Inject constructor(
     private fun loadLastRead(): Map<String, Long> =
         readPrefs.all.mapNotNull { (key, value) -> (value as? Long)?.let { key to it } }.toMap()
 
+    private fun loadActiveRide(): ActiveRide? {
+        val json = prefs.getString(KEY_ACTIVE_RIDE, null) ?: return null
+        return try {
+            val o = JSONObject(json)
+            ActiveRide(
+                requestId = o.getInt("requestId"),
+                passengerPhone = o.getString("phone"),
+                passengerName = o.getString("name"),
+                pickupLabel = o.getString("pickup"),
+                pickupPoint = LatLng.parse(o.optString("pickupPoint", "")),
+                destinationLabel = o.getString("destination"),
+                destinationPoint = LatLng.parse(o.optString("destinationPoint", "")),
+                stage = RideStage.valueOf(o.getString("stage")),
+                startedAt = o.getLong("startedAt"),
+            )
+        } catch (e: JSONException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun encodeRide(ride: ActiveRide): String = JSONObject()
+        .put("requestId", ride.requestId)
+        .put("phone", ride.passengerPhone)
+        .put("name", ride.passengerName)
+        .put("pickup", ride.pickupLabel)
+        .put("pickupPoint", ride.pickupPoint?.toShortString() ?: "")
+        .put("destination", ride.destinationLabel)
+        .put("destinationPoint", ride.destinationPoint?.toShortString() ?: "")
+        .put("stage", ride.stage.name)
+        .put("startedAt", ride.startedAt)
+        .toString()
+
     private companion object {
         const val PREFS = "AppPrefs"
         const val READ_PREFS = "ReadState"
         const val KEY_ROLE = "current_role"
         const val KEY_AVAILABLE = "rider_available"
         const val KEY_UNREAD_BASELINE = "unread_baseline"
+        const val KEY_ACTIVE_RIDE = "active_ride"
     }
 }

@@ -1,5 +1,6 @@
 package com.example.geoquiz.util
 
+import com.example.geoquiz.domain.model.LatLng
 import java.util.Locale
 
 /** A location shared between phones by SMS. */
@@ -75,6 +76,12 @@ object LocationSmsCodec {
 
     /** The "-1.28639, 36.81722 (±25 m)" part of a [describe] text. */
     fun descriptionDetails(text: String): String = text.removePrefix(DESCRIPTION_PREFIX)
+
+    /** The point in a [describe] text, or null if it isn't one. */
+    fun descriptionPoint(text: String): LatLng? {
+        if (!isDescription(text)) return null
+        return LatLng.parse(descriptionDetails(text).substringBefore(" ("))
+    }
 
     private fun String.valueAfterColon(): String = substringAfter(':').trim()
 }

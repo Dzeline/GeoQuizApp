@@ -6,6 +6,7 @@ import com.example.geoquiz.data.local.database.contact
 import com.example.geoquiz.data.local.database.isOutgoing
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.phoneKey
 
 /**
@@ -18,9 +19,10 @@ import com.example.geoquiz.util.phoneKey
  */
 object SmsRelevance {
 
-    /** Ride requests and shared locations, which only this app sends. */
+    /** Ride requests, ride status updates and shared locations, which only this app sends. */
     fun isAppMessage(body: String): Boolean =
         RideRequestSms.isRideRequest(body) ||
+            RideStatusSms.parse(body) != null ||
             LocationSmsCodec.isLocationMessage(body) ||
             LocationSmsCodec.isDescription(body)
 

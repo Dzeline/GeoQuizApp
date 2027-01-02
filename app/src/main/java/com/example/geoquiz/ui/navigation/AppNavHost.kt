@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -27,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.geoquiz.R
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.domain.model.Role
 import com.example.geoquiz.ui.chat.ChatScreen
 import com.example.geoquiz.ui.chat.ChatViewModel
@@ -35,9 +38,13 @@ import com.example.geoquiz.ui.common.rememberPermissionGate
 import com.example.geoquiz.ui.components.AppIcon
 import com.example.geoquiz.ui.history.HistoryScreen
 import com.example.geoquiz.ui.map.MapScreen
+import com.example.geoquiz.ui.picker.PickTarget
+import com.example.geoquiz.ui.picker.PointPickerScreen
+import com.example.geoquiz.ui.picker.PointPickerViewModel
 import com.example.geoquiz.ui.request.RequestRideScreen
 import com.example.geoquiz.ui.request.RequestRideViewModel
 import com.example.geoquiz.ui.requests.RequestsScreen
+import com.example.geoquiz.ui.ride.RideSessionScreen
 import com.example.geoquiz.ui.riders.RidersScreen
 import com.example.geoquiz.ui.role.RoleChooserScreen
 import com.example.geoquiz.util.AppPermissions
@@ -51,10 +58,17 @@ object Routes {
     const val HISTORY = "history"
     const val CHAT = "chat/{${ChatViewModel.ARG_PHONE}}"
     const val REQUEST_RIDE = "request/{${RequestRideViewModel.ARG_PHONE}}"
+    const val PICK_POINT = "pick/{${PointPickerViewModel.ARG_TARGET}}?${PointPickerViewModel.ARG_AT}={${PointPickerViewModel.ARG_AT}}"
+    const val RIDE = "ride"
 
     fun chat(phone: String) = "chat/${Uri.encode(phone)}"
     fun requestRide(phone: String) = "request/${Uri.encode(phone)}"
+    fun pickPoint(target: PickTarget, at: LatLng?): String =
+        "pick/${target.name}" + (at?.let { "?${PointPickerViewModel.ARG_AT}=${Uri.encode(it.toShortString())}" } ?: "")
 }
+
+/** Key under which the point picker hands its result back to the request form. */
+private const val PICKED_POINT = "picked_point"
 
 /** A bottom-bar tab. */
 enum class Tab(val route: String, @StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -99,6 +113,7 @@ fun AppNavHost(
     }
     val openChat: (String) -> Unit = { phone -> navController.navigate(Routes.chat(phone)) }
     val openMap: () -> Unit = { navController.navigateToTab(Tab.MAP, role) }
+    val openRide: () -> Unit = { navController.navigate(Routes.RIDE) { launchSingleTop = true } }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -150,7 +165,7 @@ fun AppNavHost(
                 RidersScreen(onOpenChat = openChat, onSwitchRole = switchRole)
             }
             composable(Routes.REQUESTS) {
-                RequestsScreen(onReply = openChat, onOpenMap = openMap, onSwitchRole = switchRole)
+                RequestsScreen(onReply = openChat, onOpenMap = openMap, onOpenRide = openRide, onSwitchRole = switchRole)
             }
             composable(Routes.CHATS) {
                 ChatsScreen(onOpenChat = openChat)
@@ -174,8 +189,51 @@ fun AppNavHost(
             composable(
                 route = Routes.REQUEST_RIDE,
                 arguments = listOf(navArgument(RequestRideViewModel.ARG_PHONE) { type = NavType.StringType }),
+            ) { entry ->
+                val viewModel: RequestRideViewModel = hiltViewModel()
+                // A point chosen on the picker comes back as "TARGET|lat,lon".
+                val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_POINT, null).collectAsStateWithLifecycle()
+                LaunchedEffect(picked) {
+                    val value = picked ?: return@LaunchedEffect
+                    val target = PickTarget.entries.firstOrNull { it.name == value.substringBefore('|') }
+                    val point = LatLng.parse(value.substringAfter('|'))
+                    if (target != null && point != null) viewModel.setPoint(target, point)
+                    entry.savedStateHandle[PICKED_POINT] = null
+                }
+                RequestRideScreen(
+                    onClose = { navController.popBackStack() },
+                    onPickOnMap = { target, at -> navController.navigate(Routes.pickPoint(target, at)) },
+                    viewModel = viewModel,
+                )
+            }
+            composable(
+                route = Routes.PICK_POINT,
+                arguments = listOf(
+                    navArgument(PointPickerViewModel.ARG_TARGET) { type = NavType.StringType },
+                    navArgument(PointPickerViewModel.ARG_AT) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
             ) {
-                RequestRideScreen(onClose = { navController.popBackStack() })
+                PointPickerScreen(
+                    onPicked = { target, point ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set(
+                            PICKED_POINT,
+                            "${target.name}|${point.toShortString()}",
+                        )
+                        navController.popBackStack()
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.RIDE) {
+                RideSessionScreen(
+                    // Pop only the ride screen, even if asked twice (ride ended + back).
+                    onBack = { navController.popBackStack(Routes.RIDE, inclusive = true) },
+                    onMessage = openChat,
+                )
             }
         }
     }

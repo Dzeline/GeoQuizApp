@@ -2,8 +2,11 @@ package com.example.geoquiz.ui.common
 
 import com.example.geoquiz.data.local.database.MessageEntity
 import com.example.geoquiz.data.local.database.RiderEntity
+import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.util.LocationSmsCodec
 import com.example.geoquiz.util.RideRequestSms
+import com.example.geoquiz.util.RideStatus
+import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.SharedLocation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,5 +111,30 @@ class ConversationsTest {
 
         val location = incoming("0712345678", LocationSmsCodec.describe(SharedLocation(1.0, 2.0, 3f, -80, 1)), at = 2)
         assertTrue(location.preview().startsWith("Location: 1.00000, 2.00000"))
+    }
+
+    @Test
+    fun rideRequests_carryPinnedPoints_orFallBackToSentLocation() {
+        val pinned = LatLng(-0.2831, 36.0667)
+        val sent = LocationSmsCodec.describe(SharedLocation(-0.16714, 35.96582, 25f, -85, 3))
+        val messages = listOf(
+            incoming("0712345678", RideRequestSms.encode("Pinned on map", "Town", pinned, null), at = 1_000),
+            incoming("0722000111", RideRequestSms.encode("Main gate", ""), at = 2_000),
+            incoming("0722000111", sent, at = 3_000),
+        )
+
+        val requests = buildRideRequests(messages)
+
+        assertEquals(LatLng(-0.16714, 35.96582), requests[0].pickupPoint)
+        assertTrue(requests[0].hasLocation)
+        assertEquals(pinned, requests[1].pickupPoint)
+        assertTrue(requests[1].hasLocation)
+        assertEquals(null, requests[1].destinationPoint)
+    }
+
+    @Test
+    fun preview_showsRideStatusLabels() {
+        val accepted = incoming("0712345678", RideStatusSms.encode(RideStatus.ACCEPTED), at = 5)
+        assertEquals("Ride accepted", accepted.preview())
     }
 }
