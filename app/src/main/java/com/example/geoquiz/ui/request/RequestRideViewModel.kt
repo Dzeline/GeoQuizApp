@@ -4,13 +4,22 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.geoquiz.R
+import com.example.geoquiz.data.local.database.PlaceDao
+import com.example.geoquiz.data.local.database.PlaceEntity
+import com.example.geoquiz.data.local.database.hasCoordinates
+import com.example.geoquiz.data.local.database.isOwn
 import com.example.geoquiz.data.sms.SmsMessenger
+import com.example.geoquiz.domain.model.GeoMath
 import com.example.geoquiz.domain.model.LatLng
+import com.example.geoquiz.domain.repository.LocationLogRepository
 import com.example.geoquiz.domain.repository.RiderRepository
 import com.example.geoquiz.location.OfflineLocationHelper
+import com.example.geoquiz.security.SecureChannel
+import com.example.geoquiz.security.SecureStatus
 import com.example.geoquiz.ui.common.UiEvent
 import com.example.geoquiz.ui.common.displayName
 import com.example.geoquiz.ui.picker.PickTarget
+import com.example.geoquiz.util.PlusCode
 import com.example.geoquiz.util.RideRequestSms
 import com.example.geoquiz.util.samePhoneNumber
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +46,10 @@ data class RequestRideUiState(
     val destinationPoint: LatLng? = null,
     val isLocating: Boolean = false,
     val isSending: Boolean = false,
+    /** Whether the points will travel encrypted. */
+    val security: SecureStatus = SecureStatus(),
+    /** Saved places, nearest first, offered as shortcuts. */
+    val places: List<PlaceEntity> = emptyList(),
 ) {
     /** Text label for the pickup: what was typed, or a stand-in when only a point was chosen. */
     val pickupLabel: String get() = pickup.trim().ifEmpty { if (pickupPoint != null) PINNED_LABEL else "" }
@@ -64,7 +77,13 @@ class RequestRideViewModel @Inject constructor(
     riderRepository: RiderRepository,
     private val smsMessenger: SmsMessenger,
     private val locationHelper: OfflineLocationHelper,
+    secureChannel: SecureChannel,
+    placeDao: PlaceDao,
+    locationLogRepository: LocationLogRepository,
 ) : ViewModel() {
+
+    /** Where this phone was last seen: for sorting places and reading short Plus Codes. */
+    private var reference: LatLng? = null
 
     private val phone: String = savedStateHandle.get<String>(ARG_PHONE).orEmpty()
 
@@ -73,12 +92,23 @@ class RequestRideViewModel @Inject constructor(
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
-    val uiState: StateFlow<RequestRideUiState> = combine(form, riderRepository.getAllRiders()) { state, riders ->
+    val uiState: StateFlow<RequestRideUiState> = combine(
+        form,
+        riderRepository.getAllRiders(),
+        secureChannel.status(phone),
+        placeDao.observeAll(),
+        locationLogRepository.getAllLogs(),
+    ) { state, riders, security, places, logs ->
         val rider = riders.firstOrNull { samePhoneNumber(it.phoneNumber, phone) }
+        reference = logs.firstOrNull { it.isOwn && it.hasCoordinates }?.let { LatLng(it.latitude, it.longitude) }
+        val here = reference
         state.copy(
             name = rider?.displayName() ?: phone,
             isSavedRider = rider != null,
             isAvailable = rider?.isAvailable ?: true,
+            security = security,
+            places = if (here == null) places.take(MAX_PLACE_CHIPS)
+            else places.sortedBy { GeoMath.distanceMeters(here, LatLng(it.latitude, it.longitude)) }.take(MAX_PLACE_CHIPS),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), form.value)
 
@@ -106,15 +136,24 @@ class RequestRideViewModel @Inject constructor(
     /** A point chosen on the map picker. */
     fun setPoint(target: PickTarget, point: LatLng) = form.update {
         when (target) {
-            PickTarget.PICKUP -> it.copy(pickupPoint = point)
             PickTarget.DROPOFF -> it.copy(destinationPoint = point)
+            else -> it.copy(pickupPoint = point)
+        }
+    }
+
+    /** Fills a field from a saved place: its name and exact point. */
+    fun usePlace(target: PickTarget, place: PlaceEntity) = form.update {
+        val point = LatLng(place.latitude, place.longitude)
+        when (target) {
+            PickTarget.DROPOFF -> it.copy(destination = place.name, destinationPoint = point)
+            else -> it.copy(pickup = place.name, pickupPoint = point)
         }
     }
 
     fun clearPoint(target: PickTarget) = form.update {
         when (target) {
-            PickTarget.PICKUP -> it.copy(pickupPoint = null)
             PickTarget.DROPOFF -> it.copy(destinationPoint = null)
+            else -> it.copy(pickupPoint = null)
         }
     }
 
@@ -126,6 +165,10 @@ class RequestRideViewModel @Inject constructor(
         }
         if (state.isSending) return
 
+        // A Plus Code typed in a field ("PVJ8+9W Nakuru") counts as an exact point.
+        val pickupPoint = state.pickupPoint ?: pointFromCode(state.pickup, reference)
+        val destinationPoint = state.destinationPoint ?: pointFromCode(state.destination, pickupPoint ?: reference)
+
         viewModelScope.launch {
             form.update { it.copy(isSending = true) }
             try {
@@ -133,8 +176,8 @@ class RequestRideViewModel @Inject constructor(
                     phone = phone,
                     pickup = state.pickupLabel,
                     destination = state.destination,
-                    pickupPoint = state.pickupPoint,
-                    destinationPoint = state.destinationPoint,
+                    pickupPoint = pickupPoint,
+                    destinationPoint = destinationPoint,
                 )
                 if (!sent) {
                     _events.send(UiEvent.ShowMessage(R.string.sms_send_failed))
@@ -152,7 +195,11 @@ class RequestRideViewModel @Inject constructor(
         value = change(value)
     }
 
+    private fun pointFromCode(text: String, near: LatLng?): LatLng? =
+        PlusCode.findIn(text)?.let { PlusCode.toLatLng(it, near) }
+
     companion object {
         const val ARG_PHONE = "phone"
+        private const val MAX_PLACE_CHIPS = 6
     }
 }

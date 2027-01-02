@@ -24,6 +24,15 @@ object LocationSmsCodec {
 
     const val PREFIX = "LOC|"
 
+    /**
+     * Encrypted form: `LOC#` + the sealed location (see [com.example.geoquiz.security.PointPacking]
+     * and [com.example.geoquiz.security.CryptoBox]); 60 characters, one SMS.
+     */
+    const val SEALED_PREFIX = "LOC#"
+
+    /** Extra authenticated data for encrypted locations. */
+    const val CRYPTO_CONTEXT = "LOC"
+
     /** Start of the human-readable text stored in the chat for a shared location. */
     const val DESCRIPTION_PREFIX = "\uD83D\uDCCD Location: "
 
@@ -39,6 +48,12 @@ object LocationSmsCodec {
 
     /** True when [body] claims to be a location message, even if it turns out to be malformed. */
     fun isLocationMessage(body: String): Boolean = body.trimStart().startsWith(PREFIX)
+
+    /** True for an encrypted location message. */
+    fun isSealedLocation(body: String): Boolean = body.trimStart().startsWith(SEALED_PREFIX)
+
+    /** The encrypted part of a [isSealedLocation] message. */
+    fun sealedPart(body: String): String = body.trim().removePrefix(SEALED_PREFIX).trim()
 
     /** Parses a location message, or returns null when [body] isn't a valid one. */
     fun decode(body: String): SharedLocation? {

@@ -35,6 +35,9 @@ class SmsRelevanceTest {
         val location = LocationSmsCodec.encode(SharedLocation(-1.28, 36.81, 20f, -80, 2))
         assertTrue(SmsRelevance.shouldSave("+254733000210", location, known))
         assertTrue(SmsRelevance.shouldSave("+254733000210", RideStatusSms.encode(RideStatus.ACCEPTED), known))
+        assertTrue(SmsRelevance.shouldSave("+254733000210", "LOC#abcdef", known))
+        assertTrue(SmsRelevance.shouldSave("+254733000210", "GEOQUIZ KEY\nK: " + "A".repeat(43), known))
+        assertTrue(SmsRelevance.shouldSave("+254733000210", "PLACE\nName: Stage\nAt: 6GFRP448+98", known))
     }
 
     @Test

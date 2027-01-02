@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.geoquiz"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -46,6 +46,9 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // Annotations on constructor parameters (@ApplicationContext, @DrawableRes…) also apply to the
+        // property: the future Kotlin default (KT-73255). Silences the build warnings about it.
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
     }
 }
 
@@ -86,8 +89,11 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     ksp(libs.hilt.compiler)
 
-    // Offline maps
+    // Maps
     implementation(libs.osmdroid.android)
+
+    // Encrypted locations (X25519)
+    implementation(libs.tink.android)
 
     // Testing
     testImplementation(libs.junit)

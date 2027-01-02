@@ -2,7 +2,10 @@ package com.example.geoquiz.di
 
 import android.content.Context
 import androidx.room.Room
+import com.example.geoquiz.data.local.database.ContactKeyDao
+import com.example.geoquiz.data.local.database.FingerprintDao
 import com.example.geoquiz.data.local.database.GeoQuizDatabase
+import com.example.geoquiz.data.local.database.PlaceDao
 import com.example.geoquiz.data.local.database.LocationLogDao
 import com.example.geoquiz.data.local.database.MessageDao
 import com.example.geoquiz.data.local.database.RiderDao
@@ -44,7 +47,7 @@ object DatabaseModule {
     @Suppress("DEPRECATION")
     fun provideDatabase(@ApplicationContext context: Context): GeoQuizDatabase =
         Room.databaseBuilder(context, GeoQuizDatabase::class.java, GeoQuizDatabase.NAME)
-            .addMigrations(GeoQuizDatabase.MIGRATION_1_2, GeoQuizDatabase.MIGRATION_2_3)
+            .addMigrations(GeoQuizDatabase.MIGRATION_1_2, GeoQuizDatabase.MIGRATION_2_3, GeoQuizDatabase.MIGRATION_3_4)
             .fallbackToDestructiveMigration() // Wipes data only if no migration exists.
             .build()
 
@@ -56,6 +59,15 @@ object DatabaseModule {
 
     @Provides
     fun provideRiderDao(db: GeoQuizDatabase): RiderDao = db.riderDao()
+
+    @Provides
+    fun provideContactKeyDao(db: GeoQuizDatabase): ContactKeyDao = db.contactKeyDao()
+
+    @Provides
+    fun providePlaceDao(db: GeoQuizDatabase): PlaceDao = db.placeDao()
+
+    @Provides
+    fun provideFingerprintDao(db: GeoQuizDatabase): FingerprintDao = db.fingerprintDao()
 }
 
 @Module

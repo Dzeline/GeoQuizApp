@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,8 +61,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +74,9 @@ import com.example.geoquiz.R
 import com.example.geoquiz.data.local.database.MessageEntity
 import com.example.geoquiz.data.local.database.isOutgoing
 import com.example.geoquiz.domain.model.Role
+import com.example.geoquiz.security.SecureSms
+import com.example.geoquiz.security.SecureState
+import com.example.geoquiz.security.SecureStatus
 import com.example.geoquiz.ui.common.CollectEvents
 import com.example.geoquiz.ui.common.RideRequest
 import com.example.geoquiz.ui.common.UiEvent
@@ -84,9 +90,12 @@ import com.example.geoquiz.ui.components.Avatar
 import com.example.geoquiz.ui.theme.LocalMapColors
 import com.example.geoquiz.util.AppPermissions
 import com.example.geoquiz.util.LocationSmsCodec
+import com.example.geoquiz.util.PlaceSms
+import com.example.geoquiz.util.PlusCode
 import com.example.geoquiz.util.RideRequestSms
 import com.example.geoquiz.util.RideStatus
 import com.example.geoquiz.util.RideStatusSms
+import com.example.geoquiz.util.SharedPlace
 import com.example.geoquiz.util.hasLocationPermission
 import com.example.geoquiz.util.hasPermission
 
@@ -125,6 +134,7 @@ fun ChatScreen(
     val context = LocalContext.current
     val permissions = rememberPermissionGate()
     var draft by rememberSaveable { mutableStateOf("") }
+    var showSecurity by rememberSaveable { mutableStateOf(false) }
 
     CollectEvents(viewModel.events) { event -> if (event == UiEvent.ClearInput) draft = "" }
 
@@ -157,6 +167,20 @@ fun ChatScreen(
                         }
                     },
                     title = { ChatTitle(state) },
+                    actions = {
+                        IconButton(onClick = { showSecurity = true }) {
+                            val secure = state.security
+                            AppIcon(
+                                if (secure.isEncrypted) R.drawable.icn_lock else R.drawable.icn_lock_open,
+                                stringResource(R.string.security_title),
+                                tint = when (secure.state) {
+                                    SecureState.KEY_CHANGED -> MaterialTheme.colorScheme.error
+                                    SecureState.NO_KEY -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                            )
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -193,12 +217,96 @@ fun ChatScreen(
                 items(chatItems, key = { it.key }) { item ->
                     when (item) {
                         is ChatItem.Day -> DayChip(item.label)
-                        is ChatItem.Message -> MessageBubble(item.message)
+                        is ChatItem.Message -> MessageBubble(item.message, onSavePlace = viewModel::savePlace)
                     }
                 }
             }
         }
     }
+
+    if (showSecurity) {
+        SecurityDialog(
+            name = state.name,
+            status = state.security,
+            isBusy = state.isBusy,
+            onSendKey = {
+                permissions.run(AppPermissions.SEND_SMS, R.string.permission_sms_needed) { viewModel.sendKey() }
+            },
+            onVerified = {
+                viewModel.markVerified()
+                showSecurity = false
+            },
+            onDismiss = { showSecurity = false },
+        )
+    }
+}
+
+/** Explains whether locations to this contact are encrypted, with the safety code to compare. */
+@Composable
+private fun SecurityDialog(
+    name: String,
+    status: SecureStatus,
+    isBusy: Boolean,
+    onSendKey: () -> Unit,
+    onVerified: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { AppIcon(if (status.isEncrypted) R.drawable.icn_lock else R.drawable.icn_lock_open, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(stringResource(R.string.security_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(
+                        when (status.state) {
+                            SecureState.NO_KEY -> R.string.security_no_key
+                            SecureState.READY -> R.string.security_ready
+                            SecureState.VERIFIED -> R.string.security_verified
+                            SecureState.KEY_CHANGED -> R.string.security_changed
+                        },
+                        name,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                status.safetyCode?.let { code ->
+                    Text(stringResource(R.string.safety_code_label), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(12.dp),
+                    )
+                    Text(
+                        stringResource(R.string.safety_code_hint, name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    stringResource(R.string.security_scope_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            if (status.safetyCode != null && status.state != SecureState.VERIFIED) {
+                TextButton(onClick = onVerified) { Text(stringResource(R.string.codes_match)) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onSendKey, enabled = !isBusy) {
+                Text(stringResource(if (status.isEncrypted) R.string.resend_my_key else R.string.send_my_key))
+            }
+        },
+    )
 }
 
 @Composable
@@ -251,10 +359,15 @@ private fun DayChip(label: String) {
 }
 
 @Composable
-private fun MessageBubble(message: MessageEntity) {
+private fun MessageBubble(message: MessageEntity, onSavePlace: (SharedPlace) -> Unit) {
+    if (SecureSms.isNote(message.message)) {
+        NoteChip(message.message)
+        return
+    }
     val outgoing = message.isOutgoing
     val details = RideRequestSms.parse(message.message)
     val status = RideStatusSms.parse(message.message)
+    val place = PlaceSms.parse(message.message)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
@@ -273,6 +386,7 @@ private fun MessageBubble(message: MessageEntity) {
                 shape = shape,
             )
             status != null -> RideStatusCard(status, shape)
+            place != null -> PlaceCard(place, outgoing, shape, onSave = { onSavePlace(place) })
             LocationSmsCodec.isDescription(message.message) ->
                 LocationCard(LocationSmsCodec.descriptionDetails(message.message), outgoing, shape)
             outgoing -> Text(
@@ -296,11 +410,57 @@ private fun MessageBubble(message: MessageEntity) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
+        val time = if (outgoing) stringResource(R.string.time_sent, formatClock(message.timestamp)) else formatClock(message.timestamp)
         Text(
-            if (outgoing) stringResource(R.string.time_sent, formatClock(message.timestamp)) else formatClock(message.timestamp),
+            if (message.isEncrypted) "\uD83D\uDD12 " + stringResource(R.string.encrypted_mark, time) else time,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Key exchange and other security notes, shown small and centred. */
+@Composable
+private fun NoteChip(text: String) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** A place someone shared: name, kind and Plus Code, with a button to save it. */
+@Composable
+private fun PlaceCard(place: SharedPlace, outgoing: Boolean, shape: RoundedCornerShape, onSave: () -> Unit) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.width(270.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppIcon(R.drawable.icn_place, null, tint = MaterialTheme.colorScheme.primary, size = 18.dp)
+                Text(place.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                place.kind.label + " · " + PlusCode.encode(place.point),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (place.note.isNotBlank()) Text(place.note, style = MaterialTheme.typography.bodySmall)
+            if (!outgoing) {
+                TextButton(onClick = onSave, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.save_place)) }
+            }
+        }
     }
 }
 

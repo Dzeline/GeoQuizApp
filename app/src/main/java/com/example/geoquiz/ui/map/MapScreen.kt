@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -44,7 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.geoquiz.R
 import com.example.geoquiz.data.local.database.LocationLogEntity
+import com.example.geoquiz.data.local.database.PlaceEntity
 import com.example.geoquiz.data.local.database.isOwn
+import com.example.geoquiz.domain.model.GeoMath
 import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.location.LocationData
 import com.example.geoquiz.ui.common.CollectEvents
@@ -54,6 +59,7 @@ import com.example.geoquiz.ui.components.AppIcon
 import com.example.geoquiz.ui.components.SectionLabel
 import com.example.geoquiz.ui.components.StatusPill
 import com.example.geoquiz.util.AppPermissions
+import com.example.geoquiz.util.PlusCode
 import com.example.geoquiz.util.hasLocationPermission
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -62,12 +68,18 @@ import java.util.Locale
 private const val LOCATION_REFRESH_MS = 30_000L
 
 @Composable
-fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
+fun MapScreen(
+    onOpenPlaces: () -> Unit,
+    onOpenLab: () -> Unit,
+    onSaveSpot: (LatLng) -> Unit,
+    viewModel: MapViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val permissions = rememberPermissionGate()
     var showGrid by rememberSaveable { mutableStateOf(false) }
+    var showCodeGrid by rememberSaveable { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(context.hasLocationPermission()) }
     var recenter by remember { mutableIntStateOf(0) }
     CollectEvents(viewModel.events)
@@ -114,7 +126,9 @@ fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
         } else {
             val newestOwnId = state.myLatest?.id
             OsmMapView(
-                pins = state.logs.map { log ->
+                pins = state.places.map { place ->
+                    MapPin(LatLng(place.latitude, place.longitude), PinKind.PLACE, place.name)
+                } + state.logs.map { log ->
                     MapPin(
                         point = LatLng(log.latitude, log.longitude),
                         kind = when {
@@ -129,10 +143,13 @@ fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
                             log.accuracy,
                         ),
                     )
-                },
+                }
+                    // Older fixes at the same spot must not hide the newest one: draw it last (on top).
+                    .sortedBy { it.kind == PinKind.MY_LATEST },
                 centerOn = focus?.let { LatLng(it.latitude, it.longitude) },
                 centerKey = focus?.id to recenter,
                 initialCenter = focus?.let { LatLng(it.latitude, it.longitude) } ?: DEFAULT_MAP_CENTER,
+                showCodeGrid = showCodeGrid,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -142,20 +159,17 @@ fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             MapGridToggle(showGrid = showGrid, onChange = { showGrid = it })
-            Surface(
-                onClick = { recenter++ },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 4.dp,
-                modifier = Modifier.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    AppIcon(R.drawable.icn_target, stringResource(R.string.center_on_me), tint = MaterialTheme.colorScheme.primary, size = 20.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MapButton(R.drawable.icn_target, stringResource(R.string.center_on_me)) { recenter++ }
+                if (!showGrid) {
+                    MapButton(R.drawable.icn_grid, stringResource(R.string.plus_code_grid), selected = showCodeGrid) { showCodeGrid = !showCodeGrid }
                 }
+                MapButton(R.drawable.icn_place, stringResource(R.string.places_title), onClick = onOpenPlaces)
+                MapButton(R.drawable.icn_signal, stringResource(R.string.lab_title), onClick = onOpenLab)
             }
         }
 
@@ -164,10 +178,26 @@ fun MapScreen(viewModel: MapViewModel = hiltViewModel()) {
             hasPermission = hasPermission,
             onAllowLocation = askForLocation,
             onShare = viewModel::shareWithTarget,
+            onSaveSpot = onSaveSpot,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(12.dp),
         )
+    }
+}
+
+@Composable
+private fun MapButton(icon: Int, description: String, selected: Boolean = false, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+        modifier = Modifier.size(44.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            AppIcon(icon, description, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary, size = 20.dp)
+        }
     }
 }
 
@@ -200,6 +230,7 @@ private fun LocationCard(
     hasPermission: Boolean,
     onAllowLocation: () -> Unit,
     onShare: () -> Unit,
+    onSaveSpot: (LatLng) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -223,14 +254,14 @@ private fun LocationCard(
                     }
                 }
             } else {
-                MyLocationDetails(mine, state, onShare)
+                MyLocationDetails(mine, state, onShare, onSaveSpot)
             }
         }
     }
 }
 
 @Composable
-private fun MyLocationDetails(mine: LocationLogEntity, state: MapUiState, onShare: () -> Unit) {
+private fun MyLocationDetails(mine: LocationLogEntity, state: MapUiState, onShare: () -> Unit, onSaveSpot: (LatLng) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -239,6 +270,20 @@ private fun MyLocationDetails(mine: LocationLogEntity, state: MapUiState, onShar
                     String.format(Locale.US, "%.5f, %.5f", mine.latitude, mine.longitude),
                     style = MaterialTheme.typography.titleLarge,
                 )
+                val here = LatLng(mine.latitude, mine.longitude)
+                val nearest = state.places.minByOrNull { GeoMath.distanceMeters(here, LatLng(it.latitude, it.longitude)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        plusCodeLine(here, nearest),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    TextButton(onClick = { onSaveSpot(here) }) { Text(stringResource(R.string.save_spot)) }
+                }
             }
             StatusPill(
                 String.format(Locale.US, "± %.0f m", mine.accuracy),
@@ -275,6 +320,14 @@ private fun MyLocationDetails(mine: LocationLogEntity, state: MapUiState, onShar
             )
         }
     }
+}
+
+/** "6GFRP448+98", or "P448+98 · Free Area Stage" when a saved place is near enough to shorten it. */
+private fun plusCodeLine(here: LatLng, nearest: PlaceEntity?): String {
+    val full = PlusCode.encode(here)
+    nearest ?: return full
+    val short = PlusCode.shorten(full, LatLng(nearest.latitude, nearest.longitude))
+    return if (short == full) full else "$short · ${nearest.name}"
 }
 
 @Composable

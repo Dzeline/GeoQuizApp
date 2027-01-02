@@ -37,10 +37,14 @@ import com.example.geoquiz.ui.chats.ChatsScreen
 import com.example.geoquiz.ui.common.rememberPermissionGate
 import com.example.geoquiz.ui.components.AppIcon
 import com.example.geoquiz.ui.history.HistoryScreen
+import com.example.geoquiz.lab.LabScreen
 import com.example.geoquiz.ui.map.MapScreen
 import com.example.geoquiz.ui.picker.PickTarget
 import com.example.geoquiz.ui.picker.PointPickerScreen
 import com.example.geoquiz.ui.picker.PointPickerViewModel
+import com.example.geoquiz.ui.places.PlaceEditScreen
+import com.example.geoquiz.ui.places.PlaceEditViewModel
+import com.example.geoquiz.ui.places.PlacesScreen
 import com.example.geoquiz.ui.request.RequestRideScreen
 import com.example.geoquiz.ui.request.RequestRideViewModel
 import com.example.geoquiz.ui.requests.RequestsScreen
@@ -60,9 +64,15 @@ object Routes {
     const val REQUEST_RIDE = "request/{${RequestRideViewModel.ARG_PHONE}}"
     const val PICK_POINT = "pick/{${PointPickerViewModel.ARG_TARGET}}?${PointPickerViewModel.ARG_AT}={${PointPickerViewModel.ARG_AT}}"
     const val RIDE = "ride"
+    const val PLACES = "places"
+    const val PLACE_EDIT = "place/edit?${PlaceEditViewModel.ARG_ID}={${PlaceEditViewModel.ARG_ID}}&${PlaceEditViewModel.ARG_AT}={${PlaceEditViewModel.ARG_AT}}"
+    const val LAB = "lab"
 
     fun chat(phone: String) = "chat/${Uri.encode(phone)}"
     fun requestRide(phone: String) = "request/${Uri.encode(phone)}"
+    fun placeEdit(id: Int = -1, at: LatLng? = null): String =
+        "place/edit?${PlaceEditViewModel.ARG_ID}=$id" + (at?.let { "&${PlaceEditViewModel.ARG_AT}=${Uri.encode(it.toShortString())}" } ?: "")
+
     fun pickPoint(target: PickTarget, at: LatLng?): String =
         "pick/${target.name}" + (at?.let { "?${PointPickerViewModel.ARG_AT}=${Uri.encode(it.toShortString())}" } ?: "")
 }
@@ -171,7 +181,48 @@ fun AppNavHost(
                 ChatsScreen(onOpenChat = openChat)
             }
             composable(Routes.MAP) {
-                MapScreen()
+                MapScreen(
+                    onOpenPlaces = { navController.navigate(Routes.PLACES) },
+                    onOpenLab = { navController.navigate(Routes.LAB) },
+                    onSaveSpot = { point -> navController.navigate(Routes.placeEdit(at = point)) },
+                )
+            }
+            composable(Routes.PLACES) {
+                PlacesScreen(
+                    onBack = { navController.popBackStack() },
+                    onAdd = { navController.navigate(Routes.placeEdit()) },
+                    onEdit = { id -> navController.navigate(Routes.placeEdit(id = id)) },
+                )
+            }
+            composable(
+                route = Routes.PLACE_EDIT,
+                arguments = listOf(
+                    navArgument(PlaceEditViewModel.ARG_ID) {
+                        type = NavType.IntType
+                        defaultValue = -1
+                    },
+                    navArgument(PlaceEditViewModel.ARG_AT) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val viewModel: PlaceEditViewModel = hiltViewModel()
+                val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_POINT, null).collectAsStateWithLifecycle()
+                LaunchedEffect(picked) {
+                    val value = picked ?: return@LaunchedEffect
+                    LatLng.parse(value.substringAfter('|'))?.let(viewModel::setPoint)
+                    entry.savedStateHandle[PICKED_POINT] = null
+                }
+                PlaceEditScreen(
+                    onClose = { navController.popBackStack() },
+                    onChoosePoint = { at -> navController.navigate(Routes.pickPoint(PickTarget.PLACE, at)) },
+                    viewModel = viewModel,
+                )
+            }
+            composable(Routes.LAB) {
+                LabScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.HISTORY) {
                 HistoryScreen(onOpenMap = openMap)

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import com.example.geoquiz.R
+import com.example.geoquiz.data.local.database.PlaceEntity
 import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.ui.picker.PickTarget
 import com.example.geoquiz.ui.common.CollectEvents
@@ -176,6 +180,9 @@ fun RequestRideScreen(
                         onPickOnMap = { onPickOnMap(PickTarget.PICKUP, state.pickupPoint) },
                         onClear = { viewModel.clearPoint(PickTarget.PICKUP) },
                     )
+                    if (state.pickupPoint == null) {
+                        PlaceChips(state.places) { viewModel.usePlace(PickTarget.PICKUP, it) }
+                    }
                     OutlinedTextField(
                         value = state.destination,
                         onValueChange = viewModel::setDestination,
@@ -191,6 +198,9 @@ fun RequestRideScreen(
                         onPickOnMap = { onPickOnMap(PickTarget.DROPOFF, state.destinationPoint ?: state.pickupPoint) },
                         onClear = { viewModel.clearPoint(PickTarget.DROPOFF) },
                     )
+                    if (state.destinationPoint == null) {
+                        PlaceChips(state.places) { viewModel.usePlace(PickTarget.DROPOFF, it) }
+                    }
                 }
             }
 
@@ -211,7 +221,35 @@ fun RequestRideScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppIcon(
+                        if (state.security.isEncrypted) R.drawable.icn_lock else R.drawable.icn_lock_open,
+                        null,
+                        tint = if (state.security.isEncrypted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 16.dp,
+                    )
+                    Text(
+                        stringResource(if (state.security.isEncrypted) R.string.points_encrypted else R.string.points_not_encrypted_yet),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** Saved places as one-tap shortcuts. */
+@Composable
+private fun PlaceChips(places: List<PlaceEntity>, onPick: (PlaceEntity) -> Unit) {
+    if (places.isEmpty()) return
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(places, key = { it.id }) { place ->
+            SuggestionChip(
+                onClick = { onPick(place) },
+                label = { Text(place.name, maxLines = 1) },
+                icon = { AppIcon(R.drawable.icn_place, null, tint = MaterialTheme.colorScheme.primary, size = 16.dp) },
+            )
         }
     }
 }

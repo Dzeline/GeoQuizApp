@@ -10,7 +10,7 @@ import com.example.geoquiz.util.phoneKey
  *
  * Outgoing messages use [SELF] as the sender; incoming messages use [SELF] as the receiver.
  *
- * Keep the property order and types unchanged: they define the table schema (database version 2).
+ * Keep the property order and types unchanged: they define the table schema (database version 2, plus is_encrypted from version 4).
  */
 @Entity(tableName = "Messages")
 data class MessageEntity(
@@ -32,16 +32,20 @@ data class MessageEntity(
     /** The recipient's phone number for outgoing messages, otherwise "You". */
     @ColumnInfo(name = "receiver")
     val receiver: String,
+
+    /** True when the location or points in this message travelled encrypted (database version 4). */
+    @ColumnInfo(name = "is_encrypted", defaultValue = "0")
+    val isEncrypted: Boolean = false,
 ) {
     companion object {
         /** Marker used for the person using this phone. */
         const val SELF = "You"
 
-        fun outgoing(to: String, text: String, timestamp: Long = System.currentTimeMillis()) =
-            MessageEntity(sender = SELF, message = text, timestamp = timestamp, receiver = to)
+        fun outgoing(to: String, text: String, timestamp: Long = System.currentTimeMillis(), encrypted: Boolean = false) =
+            MessageEntity(sender = SELF, message = text, timestamp = timestamp, receiver = to, isEncrypted = encrypted)
 
-        fun incoming(from: String, text: String, timestamp: Long = System.currentTimeMillis()) =
-            MessageEntity(sender = from, message = text, timestamp = timestamp, receiver = SELF)
+        fun incoming(from: String, text: String, timestamp: Long = System.currentTimeMillis(), encrypted: Boolean = false) =
+            MessageEntity(sender = from, message = text, timestamp = timestamp, receiver = SELF, isEncrypted = encrypted)
     }
 }
 

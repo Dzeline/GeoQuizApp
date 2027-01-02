@@ -22,6 +22,9 @@ coroutines = "1.10.2"
 # Maps
 osmdroid = "6.1.20"
 
+# Security: X25519 key agreement for encrypted locations
+tink = "1.24.0"
+
 # Testing
 junit = "4.13.2"
 androidxJunit = "1.2.1"
@@ -58,6 +61,7 @@ hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.r
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 osmdroid-android = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
+tink-android = { group = "com.google.crypto.tink", name = "tink-android", version.ref = "tink" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }

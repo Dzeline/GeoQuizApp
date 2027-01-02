@@ -28,6 +28,51 @@ interface LocationLogDao {
     fun getAllLogs(): Flow<List<LocationLogEntity>>
 }
 
+/** Other phones' public keys for encrypted locations. */
+@Dao
+interface ContactKeyDao {
+    @Query("SELECT * FROM Contact_keys WHERE phone_key = :phoneKey")
+    suspend fun get(phoneKey: String): ContactKeyEntity?
+
+    @Query("SELECT * FROM Contact_keys WHERE phone_key = :phoneKey")
+    fun observe(phoneKey: String): Flow<ContactKeyEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(key: ContactKeyEntity)
+}
+
+/** Places on this phone's own local map. */
+@Dao
+interface PlaceDao {
+    @Query("SELECT * FROM Places ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<PlaceEntity>>
+
+    @Query("SELECT * FROM Places WHERE id = :id")
+    suspend fun get(id: Int): PlaceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(place: PlaceEntity): Long
+
+    @Query("DELETE FROM Places WHERE id = :id")
+    suspend fun delete(id: Int)
+}
+
+/** Signal fingerprints recorded in the positioning lab. */
+@Dao
+interface FingerprintDao {
+    @Query("SELECT * FROM Fingerprints ORDER BY timestamp DESC")
+    fun observeAll(): Flow<List<FingerprintEntity>>
+
+    @Insert
+    suspend fun insert(fingerprint: FingerprintEntity): Long
+
+    @Query("DELETE FROM Fingerprints WHERE id = :id")
+    suspend fun delete(id: Int)
+
+    @Query("DELETE FROM Fingerprints")
+    suspend fun deleteAll()
+}
+
 /** Riders saved on this phone. */
 @Dao
 interface RiderDao {

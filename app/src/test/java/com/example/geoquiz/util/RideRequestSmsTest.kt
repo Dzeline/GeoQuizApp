@@ -49,17 +49,35 @@ class RideRequestSmsTest {
     }
 
     @Test
-    fun coordinates_roundTrip_andStayOutOfSummary() {
-        val pickup = LatLng(-0.16714, 35.96582)
-        val dropoff = LatLng(-0.28333, 36.06667)
+    fun points_travelAsPlusCodes_andStayOutOfSummary() {
+        val pickup = LatLng(-0.294101, 36.115749)
+        val dropoff = LatLng(-0.303099, 36.080025)
         val sms = RideRequestSms.encode("Main gate", "Nakuru town", pickup, dropoff)
 
         assertEquals(
-            "RIDE REQUEST\nPickup: Main gate\nDestination: Nakuru town\nP: -0.167140,35.965820\nD: -0.283330,36.066670",
+            "RIDE REQUEST\nPickup: Main gate\nDestination: Nakuru town\nP: 6GFRP448+97\nD: 6GFRM3WJ+Q2",
             sms,
         )
-        assertEquals(RideRequestDetails("Main gate", "Nakuru town", pickup, dropoff), RideRequestSms.parse(sms))
+        val details = RideRequestSms.parse(sms)!!
+        // A 10-digit Plus Code is a ~14 m square; its centre is within ~10 m of the point.
+        assertEquals(pickup.latitude, details.pickupPoint!!.latitude, 0.0001)
+        assertEquals(dropoff.longitude, details.destinationPoint!!.longitude, 0.0001)
         assertEquals("Pickup: Main gate · Destination: Nakuru town", RideRequestSms.summary(sms))
+    }
+
+    @Test
+    fun parse_stillReadsLatLonFromOlderVersions() {
+        val details = RideRequestSms.parse("RIDE REQUEST\nPickup: A\nP: -0.167140,35.965820")!!
+        assertEquals(LatLng(-0.16714, 35.96582), details.pickupPoint)
+    }
+
+    @Test
+    fun sealedPoints_andKeyLine() {
+        val key = "A".repeat(43)
+        val sms = RideRequestSms.encode("Gate", "", sealedPoints = "SEALED", senderKeyLine = "K: $key")
+        assertEquals("RIDE REQUEST\nPickup: Gate\nE: SEALED\nK: $key", sms)
+        assertEquals("SEALED", RideRequestSms.parse(sms)!!.sealedPoints)
+        assertEquals("Pickup: Gate", RideRequestSms.summary(sms))
     }
 
     @Test

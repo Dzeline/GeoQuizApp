@@ -2,6 +2,16 @@ SMS Based Boda-Ride Service Application
 
 SMS Based Boda-Ride Service Application is an Android app that enables motorcycle taxi (boda-boda) ride-hailing through SMS messages. It is designed for regions with limited or no internet access, allowing riders and passengers to coordinate rides using basic phone features. The app supports two user roles (Rider and Client) with tailored interfaces for each. By leveraging SMS for communication and approximate location services from cell towers, this application makes ride-hailing accessible even without GPS or mobile data.
 
+## Version 4.0: encrypted locations, local places, positioning lab
+
+**Encrypted locations.** Each phone has its own X25519 key pair; the private key is stored encrypted by the Android Keystore. Public keys travel automatically in a `K:` line on ride requests and "ride accepted" messages, or from the chat's lock button ("Send my key"). Once two phones have each other's key, shared locations (`LOC#…`, one SMS) and pickup/drop-off points (`E:` line) are sealed with AES-256-GCM, so only those two phones can read them. The first request to a new rider still goes unencrypted. Compare the 12-digit safety code in person to rule out a swapped key. Chat text and ride status stay plain SMS, and the phone network can still see who texts whom.
+
+**Plus Codes and places.** Points in ride requests are now Plus Codes (`P: 6GFRP448+97`) that anyone can read or type into a maps app; older `lat,lon` points are still understood. Plus Codes can also be typed in the pickup or destination box. **Places** (from the Map tab) is the app's own local map: stages, landmarks and estates saved on the phone and shared by SMS (`PLACE` messages, with a Save button in the chat). The map can draw the Plus Code grid, and saved places appear as shortcuts on the request form.
+
+**Positioning lab** (Map tab → signal icon). Shows GPS satellites, mobile cells (with timing advance) and Wi-Fi access points. You can record fingerprints of those signals at known spots, then estimate your position from signals alone (weighted k-nearest neighbours) and compare it with GPS. Fingerprints export as CSV. Android limits Wi-Fi scans to 4 every 2 minutes.
+
+Database version 4 (migration from 3 included): `is_encrypted` on messages, plus `Contact_keys`, `Places` and `Fingerprints` tables. New dependency: Tink (X25519).
+
 ## Version 3.1: maps and ride navigation
 
 - **Passengers** can attach an exact pickup and drop-off point to a request (*Use my location* or *Pick on map*). The points travel inside the same SMS as `P: lat,lon` / `D: lat,lon` lines, so older app versions still read the request.

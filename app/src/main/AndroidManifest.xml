@@ -17,6 +17,10 @@
 
     <!-- osmdroid can download map tiles when a connection is available -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Positioning lab: list and scan nearby Wi-Fi access points (no connection is made). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
 

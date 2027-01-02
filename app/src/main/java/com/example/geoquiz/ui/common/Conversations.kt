@@ -7,6 +7,7 @@ import com.example.geoquiz.data.local.database.isOutgoing
 import com.example.geoquiz.data.sms.SmsRelevance
 import com.example.geoquiz.domain.model.LatLng
 import com.example.geoquiz.util.LocationSmsCodec
+import com.example.geoquiz.util.PlaceSms
 import com.example.geoquiz.util.RideRequestSms
 import com.example.geoquiz.util.RideStatusSms
 import com.example.geoquiz.util.phoneKey
@@ -146,6 +147,7 @@ fun MessageEntity.preview(): String {
     val status = RideStatusSms.parse(message)
     val body = when {
         status != null -> status.label
+        PlaceSms.isPlace(message) -> "Place · " + (PlaceSms.parse(message)?.name ?: "")
         RideRequestSms.isRideRequest(message) -> "Ride request · " + RideRequestSms.summary(message)
         LocationSmsCodec.isDescription(message) -> "Location: " + LocationSmsCodec.descriptionDetails(message)
         else -> message

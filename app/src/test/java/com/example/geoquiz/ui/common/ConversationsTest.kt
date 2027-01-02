@@ -127,7 +127,8 @@ class ConversationsTest {
 
         assertEquals(LatLng(-0.16714, 35.96582), requests[0].pickupPoint)
         assertTrue(requests[0].hasLocation)
-        assertEquals(pinned, requests[1].pickupPoint)
+        assertEquals(pinned.latitude, requests[1].pickupPoint!!.latitude, 0.0001)
+        assertEquals(pinned.longitude, requests[1].pickupPoint!!.longitude, 0.0001)
         assertTrue(requests[1].hasLocation)
         assertEquals(null, requests[1].destinationPoint)
     }

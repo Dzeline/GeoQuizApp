@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.geoquiz.R
 import com.example.geoquiz.data.local.database.LocationLogEntity
+import com.example.geoquiz.data.local.database.PlaceDao
+import com.example.geoquiz.data.local.database.PlaceEntity
 import com.example.geoquiz.data.local.database.hasCoordinates
 import com.example.geoquiz.data.local.database.isOwn
 import com.example.geoquiz.data.prefs.AppPreferences
@@ -37,6 +39,8 @@ data class MapUiState(
     /** Who "Send" shares the location with: the most recent conversation. */
     val shareTarget: Conversation? = null,
     val isSending: Boolean = false,
+    /** Saved places, shown as pins. */
+    val places: List<PlaceEntity> = emptyList(),
 )
 
 @HiltViewModel
@@ -47,6 +51,7 @@ class MapViewModel @Inject constructor(
     prefs: AppPreferences,
     private val locationHelper: OfflineLocationHelper,
     private val smsMessenger: SmsMessenger,
+    placeDao: PlaceDao,
 ) : ViewModel() {
 
     private val isSending = MutableStateFlow(false)
@@ -60,13 +65,19 @@ class MapViewModel @Inject constructor(
         buildChatRows(riders, messages, emptyMap(), prefs.unreadBaseline).firstOrNull()
     }
 
-    val uiState: StateFlow<MapUiState> = combine(logRepository.getAllLogs(), shareTarget, isSending) { logs, target, sending ->
+    val uiState: StateFlow<MapUiState> = combine(
+        logRepository.getAllLogs(),
+        shareTarget,
+        isSending,
+        placeDao.observeAll(),
+    ) { logs, target, sending, places ->
         val valid = logs.filter { it.hasCoordinates }
         MapUiState(
             logs = valid,
             myLatest = valid.firstOrNull { it.isOwn },
             shareTarget = target,
             isSending = sending,
+            places = places,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapUiState())
 
